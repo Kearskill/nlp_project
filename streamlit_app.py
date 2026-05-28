@@ -124,8 +124,8 @@ st.markdown("""
 # --- HEADER SECTION ---
 st.markdown("""
     <div class="header-container">
-        <p class="title-text">NLP Project</p>
-        <p class="subtitle-text">Advanced Mixed Language Text Detection</p>
+        <p class="title-text">Zika</p>
+        <p class="subtitle-text">Language Detector App For Text</p>
     </div>
 """, unsafe_allow_html=True)
 
@@ -137,7 +137,7 @@ with st.container(border=True):
     user_input = st.text_area(
         label="Text Area",
         value="", 
-        placeholder="Type your mixed language sentence here... (e.g., Good Morning, nama saya John)",
+        placeholder="Type your mixed language sentence here...",
         height=110,
         label_visibility="collapsed"
     )
@@ -173,4 +173,4 @@ if analyze_btn and user_input.strip():
             st.write("") 
 
 # --- FOOTER ---
-st.markdown("<div style='text-align: center; color: #475569; font-size: 0.85rem; margin-top: 5rem; font-weight: 500;'>This is All Me</div>", unsafe_allow_html=True)
+st.markdown("<div style='text-align: center; color: #475569; font-size: 0.85rem; margin-top: 5rem; font-weight: 500;'>Welcome To Zika! Your Personal Text Detector App</div>", unsafe_allow_html=True)
