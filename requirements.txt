@@ -1,1 +1,6 @@
 streamlit
+fasttext-wheel
+pycld2
+langdetect
+pandas
+numpy<2.0.0

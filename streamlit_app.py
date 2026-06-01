@@ -1,36 +1,42 @@
 import streamlit as st
+from model import (
+    load_language_labels, 
+    load_fasttext_model, 
+    preprocess_for_ensemble, 
+    ensemble_detect_language, 
+    get_top_fasttext_predictions
+)
 
 # --- PAGE CONFIGURATION ---
 st.set_page_config(
-    page_title="NLP Multilingual Detector",
+    page_title="Zika | NLP Multilingual Detector",
     page_icon="🥶",
     layout="centered",
 )
 
+# --- LOAD MODELS & DATA ---
+code_to_name = load_language_labels()
+ft_model = load_fasttext_model()
+
 # --- ADVANCED CUSTOM CSS FOR PREMIUM UI ---
 st.markdown("""
     <style>
-    /* Import modern Google font */
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
     
-    /* Apply font to entire app */
     html, body, [data-testid="stAppViewContainer"] {
         font-family: 'Plus Jakarta Sans', sans-serif !important;
         background-color: #0b0f19 !important;
     }
     
-    /* Main container background gradient */
     .stApp {
         background: radial-gradient(circle at 50% -20%, #1e2640 0%, #0b0f19 70%);
     }
     
-    /* Header Container */
     .header-container {
         text-align: center;
         padding: 2.5rem 0 1.5rem 0;
     }
     
-    /* Futuristic Title styling */
     .title-text {
         font-weight: 800;
         font-size: 3.5rem;
@@ -47,7 +53,6 @@ st.markdown("""
         font-weight: 400;
     }
 
-    /* Target Streamlit's native containers for premium Glassmorphism */
     [data-testid="stVerticalBlockBorderContainer"] {
         background: rgba(30, 41, 59, 0.4) !important;
         backdrop-filter: blur(12px) !important;
@@ -59,7 +64,6 @@ st.markdown("""
         margin-bottom: 2rem !important;
     }
     
-    /* Accent Badge Label inside cards */
     .card-label {
         color: #4ade80;
         font-weight: 700;
@@ -69,7 +73,6 @@ st.markdown("""
         margin-bottom: 14px;
     }
     
-    /* Custom Styling for the native Streamlit Button */
     div.stButton > button {
         background: linear-gradient(90deg, #22c55e 0%, #3b82f6 100%) !important;
         color: white !important;
@@ -88,7 +91,6 @@ st.markdown("""
         box-shadow: 0 6px 20px rgba(34, 197, 94, 0.4) !important;
     }
 
-    /* Target Text Area input states */
     div[data-testid="stTextArea"] textarea {
         background-color: rgba(15, 23, 42, 0.6) !important;
         border: 1px solid rgba(255, 255, 255, 0.1) !important;
@@ -102,7 +104,6 @@ st.markdown("""
         box-shadow: 0 0 0 1px #4ade80 !important;
     }
 
-    /* Result Row Custom Styling */
     .result-row {
         background: rgba(15, 23, 42, 0.4);
         padding: 16px;
@@ -129,11 +130,10 @@ st.markdown("""
     </div>
 """, unsafe_allow_html=True)
 
-# --- INPUT SECTION (Wrapped safely in a Streamlit container) ---
+# --- INPUT SECTION ---
 with st.container(border=True):
     st.markdown('<p class="card-label">MIXED LANGUAGE TEXT</p>', unsafe_allow_html=True)
     
-    # Prompt empty by default so user has to type, or keep your placeholder
     user_input = st.text_area(
         label="Text Area",
         value="", 
@@ -142,25 +142,23 @@ with st.container(border=True):
         label_visibility="collapsed"
     )
     
-    # The submission button trigger
     analyze_btn = st.button("Analyze My Text", use_container_width=True)
 
 
 # --- CONDITIONAL DETECTION RESULTS SECTION ---
-# This block ONLY runs when the button is actively pressed and text isn't empty
 if analyze_btn and user_input.strip():
+    clean_text = preprocess_for_ensemble(user_input)
+    
+    # Run predictions via the imported logic
+    primary_code = ensemble_detect_language(clean_text, code_to_name, ft_model)
+    primary_name = code_to_name.get(primary_code, primary_code.upper())
+    languages_data = get_top_fasttext_predictions(clean_text, code_to_name, ft_model, k=10)
+
+    # Display Results
     with st.container(border=True):
-        st.markdown('<p class="card-label">DETECTED LANGUAGE COMPOSITION</p>', unsafe_allow_html=True)
+        st.markdown(f'<p class="card-label">FINAL VERDICT: <span style="color: #ffffff;">{primary_name}</span></p>', unsafe_allow_html=True)
         
-        # Color coding metrics back to vibrant profiles (instead of standard white text)
-        languages = [
-            {"name": "English", "percentage": 50, "color": "#ffffff"},
-            {"name": "Malay", "percentage": 30, "color": "#ffffff"},
-            {"name": "Chinese", "percentage": 20, "color": "#ffffff"}
-        ]
-        
-        # Display elegant progress tracks dynamically
-        for lang in languages:
+        for lang in languages_data:
             st.markdown(f"""
                 <div class="result-row">
                     <span style="font-weight: 600; font-size: 1.05rem; color: #f1f5f9;">{lang['name']}</span>
@@ -168,9 +166,9 @@ if analyze_btn and user_input.strip():
                 </div>
             """, unsafe_allow_html=True)
             
-            # Native Streamlit progress bar tied cleanly underneath the metric row
-            st.progress(lang['percentage'] / 100)
-            st.write("") 
+            # THE FIX: Use the safe, clamped value so the progress bar never crashes
+            st.progress(lang['progress_val']) 
+            st.write("")
 
 # --- FOOTER ---
 st.markdown("<div style='text-align: center; color: #475569; font-size: 0.85rem; margin-top: 5rem; font-weight: 500;'>Welcome To Zika! Your Personal Text Detector App</div>", unsafe_allow_html=True)
