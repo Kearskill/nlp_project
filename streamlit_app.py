@@ -1,10 +1,10 @@
 import streamlit as st
 from model import (
-    load_language_labels, 
-    load_fasttext_model, 
-    preprocess_for_ensemble, 
-    ensemble_detect_language, 
-    get_top_fasttext_predictions
+    load_language_labels,
+    load_fasttext_model,
+    preprocess_for_ensemble,
+    ensemble_detect_language,
+    get_model_top_predictions,
 )
 
 # --- PAGE CONFIGURATION ---
@@ -17,6 +17,9 @@ st.set_page_config(
 # --- LOAD MODELS & DATA ---
 code_to_name = load_language_labels()
 ft_model = load_fasttext_model()
+
+MAX_WORDS = 1200
+MAX_CHARS = 5000
 
 # --- ADVANCED CUSTOM CSS FOR PREMIUM UI ---
 st.markdown("""
@@ -136,39 +139,57 @@ with st.container(border=True):
     
     user_input = st.text_area(
         label="Text Area",
-        value="", 
+        value="",
         placeholder="Type your mixed language sentence here...",
-        height=110,
-        label_visibility="collapsed"
+        height=180,
+        max_chars=MAX_CHARS,
+        label_visibility="collapsed",
     )
+
+    word_count = len(user_input.split())
+    char_count = len(user_input)
+    st.caption(f"Words: {word_count} / {MAX_WORDS} · Characters: {char_count} / {MAX_CHARS}")
     
     analyze_btn = st.button("Analyze My Text", use_container_width=True)
 
 
 # --- CONDITIONAL DETECTION RESULTS SECTION ---
-if analyze_btn and user_input.strip():
-    clean_text = preprocess_for_ensemble(user_input)
-    
-    # Run predictions via the imported logic
-    primary_code = ensemble_detect_language(clean_text, code_to_name, ft_model)
-    primary_name = code_to_name.get(primary_code, primary_code.upper())
-    languages_data = get_top_fasttext_predictions(clean_text, code_to_name, ft_model, k=10)
+if analyze_btn:
+    if not user_input.strip():
+        st.warning("Please enter some text before analyzing.")
+    elif word_count > MAX_WORDS:
+        st.warning(f"Please shorten your text to {MAX_WORDS} words or fewer before analyzing.")
+    else:
+        clean_text = preprocess_for_ensemble(user_input)
 
-    # Display Results
-    with st.container(border=True):
-        st.markdown(f'<p class="card-label">FINAL VERDICT: <span style="color: #ffffff;">{primary_name}</span></p>', unsafe_allow_html=True)
-        
-        for lang in languages_data:
-            st.markdown(f"""
-                <div class="result-row">
-                    <span style="font-weight: 600; font-size: 1.05rem; color: #f1f5f9;">{lang['name']}</span>
-                    <span class="lang-badge" style="background: {lang['color']}20; color: {lang['color']};">{lang['percentage']}% Match</span>
-                </div>
-            """, unsafe_allow_html=True)
-            
-            # THE FIX: Use the safe, clamped value so the progress bar never crashes
-            st.progress(lang['progress_val']) 
-            st.write("")
+        # Run predictions via the imported logic
+        primary_code, model_source = ensemble_detect_language(clean_text, code_to_name, ft_model)
+        primary_name = code_to_name.get(primary_code, primary_code.upper())
+        languages_data = get_model_top_predictions(model_source, clean_text, code_to_name, ft_model, k=10)
+
+        # Display Results
+        with st.container(border=True):
+            st.markdown(f'<p class="card-label">FINAL VERDICT: <span style="color: #ffffff;">{primary_name} ({primary_code.upper()})</span></p>', unsafe_allow_html=True)
+            st.markdown(f'<p style="color: #94a3b8; margin-top: 0.5rem; margin-bottom: 1rem;">Model source: <strong>{model_source}</strong></p>', unsafe_allow_html=True)
+
+            if languages_data:
+                st.markdown(f'<p class="card-label">TOP {len(languages_data)} PREDICTIONS FROM {model_source}</p>', unsafe_allow_html=True)
+
+                for lang in languages_data:
+                    code_display = lang.get('code', '').upper()
+                    color = lang.get('color', '#4ade80')
+                    st.markdown(f"""
+                        <div class="result-row">
+                            <span style="font-weight: 600; font-size: 1.05rem; color: #f1f5f9;">{lang['name']} {f'({code_display})' if code_display else ''}</span>
+                            <span class="lang-badge" style="background: {color}20; color: {color};">{lang['percentage']}% Match</span>
+                        </div>
+                    """, unsafe_allow_html=True)
+
+                    if 'progress_val' in lang:
+                        st.progress(lang['progress_val'])
+                        st.write("")
+            else:
+                st.info(f"No top predictions available for the {model_source} model.")
 
 # --- FOOTER ---
 st.markdown("<div style='text-align: center; color: #475569; font-size: 0.85rem; margin-top: 5rem; font-weight: 500;'>Welcome To Zika! Your Personal Text Detector App</div>", unsafe_allow_html=True)

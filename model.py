@@ -33,9 +33,13 @@ def preprocess_for_ensemble(text):
     return text.replace('\n', ' ').strip()
 
 def ensemble_detect_language(text, code_to_name, ft_model, fasttext_confidence_threshold=0.85):
-    """The ensemble logic: FastText -> CLD2 -> LangDetect."""
+    """The ensemble logic: FastText -> CLD2 -> LangDetect.
+
+    Returns a tuple `(language_code, model_source)` so the UI can show the verdict source and
+    fetch top predictions from the same model.
+    """
     if not text or not str(text).strip():
-        return "unknown"
+        return "unknown", "none"
 
     # 1. FastText (Primary Detector)
     try:
@@ -44,15 +48,15 @@ def ensemble_detect_language(text, code_to_name, ft_model, fasttext_confidence_t
         ft_conf = ft_pred[1][0]
 
         if ft_conf >= fasttext_confidence_threshold:
-            return ft_lang
+            return ft_lang, "FastText"
     except Exception:
         pass
 
     # 2. CLD2 (First Fallback)
     try:
         is_reliable, _, details = cld2.detect(text)
-        if is_reliable:
-            return details[0][1]
+        if is_reliable and details:
+            return details[0][1], "CLD2"
     except Exception:
         pass
 
@@ -60,13 +64,13 @@ def ensemble_detect_language(text, code_to_name, ft_model, fasttext_confidence_t
     try:
         ld_pred = detect_langs(text)
         if ld_pred:
-            return ld_pred[0].lang
+            return ld_pred[0].lang, "LangDetect"
     except LangDetectException:
         pass
     except Exception:
         pass
 
-    return "unknown"
+    return "unknown", "unknown"
 
 def get_top_fasttext_predictions(text, code_to_name, ft_model, k=10):
     """Fetches the top K predictions for the UI progress bars."""
@@ -89,8 +93,9 @@ def get_top_fasttext_predictions(text, code_to_name, ft_model, k=10):
             percentage = round(clamped_prob * 100, 2)
             
             languages_data.append({
-                "name": lang_name, 
-                "percentage": percentage, 
+                "name": lang_name,
+                "code": raw_code,
+                "percentage": percentage,
                 "color": ui_colors[i] if i < len(ui_colors) else "#ffffff",
                 "progress_val": clamped_prob # Pass the safe value to Streamlit
             })
@@ -100,3 +105,78 @@ def get_top_fasttext_predictions(text, code_to_name, ft_model, k=10):
         pass
         
     return languages_data
+
+
+def get_top_cld2_predictions(text, code_to_name, k=3):
+    """Fetches the top CLD2 predictions for the UI.
+
+    CLD2 returns a detail tuple of the top predicted languages. We show the top 3
+    languages with their percentages.
+    """
+    ui_colors = [
+        "#4ade80", "#3b82f6", "#f59e0b", "#ec4899", "#8b5cf6",
+        "#14b8a6", "#10b981", "#f43f5e", "#f97316", "#0ea5e9"
+    ]
+    languages_data = []
+
+    try:
+        _, _, details = cld2.detect(text)
+        for detail in details:
+            if len(languages_data) >= k:
+                break
+
+            lang_label = detail[0] or "Unknown"
+            raw_code = detail[1] or ""
+            percentage = round(float(detail[2]), 2) if detail[2] is not None else 0.0
+            if raw_code.lower() == "un" or lang_label.lower() == "unknown" or percentage <= 0.0:
+                continue
+
+            lang_name = code_to_name.get(raw_code, lang_label)
+            index = len(languages_data)
+            languages_data.append({
+                "name": lang_name,
+                "code": raw_code,
+                "percentage": percentage,
+                "color": ui_colors[index] if index < len(ui_colors) else "#ffffff",
+                "progress_val": max(0.0, min(1.0, percentage / 100.0)),
+            })
+    except Exception as e:
+        print(f"Error generating CLD2 predictions: {e}")
+
+    return languages_data
+
+
+def get_top_langdetect_predictions(text, code_to_name, k=10):
+    """Fetches the top LangDetect predictions for the UI."""
+    ui_colors = [
+        "#4ade80", "#3b82f6", "#f59e0b", "#ec4899", "#8b5cf6",
+        "#14b8a6", "#10b981", "#f43f5e", "#f97316", "#0ea5e9"
+    ]
+    languages_data = []
+
+    try:
+        ld_preds = detect_langs(text)
+        for i, pred in enumerate(ld_preds[:k]):
+            percentage = round(float(pred.prob) * 100, 2)
+            languages_data.append({
+                "name": code_to_name.get(pred.lang, pred.lang.upper()),
+                "code": pred.lang,
+                "percentage": percentage,
+                "color": ui_colors[i] if i < len(ui_colors) else "#ffffff",
+                "progress_val": percentage / 100.0,
+            })
+    except Exception as e:
+        print(f"Error generating LangDetect predictions: {e}")
+
+    return languages_data
+
+
+def get_model_top_predictions(model_source, text, code_to_name, ft_model, k=10):
+    """Fetches the top predictions from the same model that produced the final verdict."""
+    if model_source == "FastText":
+        return get_top_fasttext_predictions(text, code_to_name, ft_model, k=k)
+    if model_source == "CLD2":
+        return get_top_cld2_predictions(text, code_to_name, k=3)
+    if model_source == "LangDetect":
+        return get_top_langdetect_predictions(text, code_to_name, k=k)
+    return []
