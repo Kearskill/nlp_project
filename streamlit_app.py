@@ -4,6 +4,7 @@ from model import (
     load_fasttext_model,
     preprocess_for_ensemble,
     ensemble_detect_language,
+    detect_languages_granular,
     get_model_top_predictions,
 )
 
@@ -165,6 +166,12 @@ if analyze_btn:
         # Run predictions via the imported logic
         primary_code, model_source = ensemble_detect_language(clean_text, code_to_name, ft_model)
         primary_name = code_to_name.get(primary_code, primary_code.upper())
+
+        # Granular per-word breakdown (new): repeatedly detect top language
+        # and remove matching words to compute per-language word percentages.
+        granular_data = detect_languages_granular(clean_text, code_to_name, ft_model)
+
+        # Also keep the model top predictions for reference
         languages_data = get_model_top_predictions(model_source, clean_text, code_to_name, ft_model, k=10)
 
         # Display Results
@@ -190,6 +197,23 @@ if analyze_btn:
                         st.write("")
             else:
                 st.info(f"No top predictions available for the {model_source} model.")
+
+            # --- Granular breakdown display ---
+            if granular_data:
+                st.markdown(f'<p class="card-label">LANGUAGE BREAKDOWN (WORD-LEVEL)</p>', unsafe_allow_html=True)
+                for lang in granular_data:
+                    code_display = lang.get('code', '').upper()
+                    color = lang.get('color', '#4ade80')
+                    st.markdown(f"""
+                        <div class="result-row">
+                            <span style="font-weight: 600; font-size: 1.05rem; color: #f1f5f9;">{lang['name']} {f'({code_display})' if code_display else ''}</span>
+                            <span class="lang-badge" style="background: {color}20; color: {color};">{lang['percentage']}% Words</span>
+                        </div>
+                    """, unsafe_allow_html=True)
+
+                    if 'progress_val' in lang:
+                        st.progress(lang['progress_val'])
+                        st.write("")
 
 # --- FOOTER ---
 st.markdown("<div style='text-align: center; color: #475569; font-size: 0.85rem; margin-top: 5rem; font-weight: 500;'>Welcome To Zika! Your Personal Text Detector App</div>", unsafe_allow_html=True)

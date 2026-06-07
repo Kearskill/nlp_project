@@ -4,3 +4,5 @@ pycld2
 langdetect
 pandas
 numpy<2.0.0
+pytest
+regex
